@@ -1,0 +1,23 @@
+<included>
+    <!-- Spring Boot 3.4 네이티브 Structured Logging (Logstash JSON 포맷, 스택트레이스/따옴표 자동 이스케이프 보장) -->
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="org.springframework.boot.logging.structured.StructuredLogEncoder">
+                <format>logstash</format>
+            </layout>
+        </encoder>
+    </appender>
+
+    <!-- Loki/Promtail 장애 시에도 비즈니스 스레드가 멈추지 않도록 neverBlock 강제 (discardingThreshold는 기본값 20% 유지하여 큐 과부하 시 ERROR 보존) -->
+    <appender name="ASYNC_CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="CONSOLE_JSON" />
+        <queueSize>2048</queueSize>
+        <!-- 기본값 20% 유지: INFO/DEBUG를 선제 드롭하여 큐가 차도 ERROR 로그 drop 방어 -->
+        <neverBlock>true</neverBlock>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="ASYNC_CONSOLE" />
+    </root>
+</included>
