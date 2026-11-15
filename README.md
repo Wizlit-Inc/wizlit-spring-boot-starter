@@ -9,7 +9,7 @@
 
 1. **비즈니스 도메인 비침투**: 본 Starter에는 특정 마이크로서비스의 비즈니스 DTO나 전역 에러 Enum을 탑재하지 않으며, 오직 `WizlitErrorCode` 인터페이스와 `WizlitBusinessException` 추상 컨테이너만 제공.
 2. **웹 엔진 클래스패스 오염 격리 (`compileOnly` / `provided` + `optional`)**: `spring-boot-starter-web`과 `spring-boot-starter-webflux`를 모두 선택적 컴파일 의존성으로 격리하고 `@ConditionalOnWebApplication` 및 `@ConditionalOnClass`로 분기하여, WebFlux 전용 서비스(`path-spring-backend`, `file-service`)와 Servlet MVC 전용 서비스(`auth-service`) 양쪽에서 클래스패스 충돌 없이 즉시 동작 보장.
-3. **Non-Blocking & ReDoS 방어 로깅**: `wizlit-logback-include.xml`을 통해 Spring Boot 3.4 네이티브 `StructuredLogEncoder`(`logstash`)와 `AsyncAppender`(`neverBlock=true`, `queueSize=2048`)를 제공하며, `ProblemDetailFactory` 내 4KB 메시지 절삭 및 사전 컴파일 정규식으로 JWT/시크릿을 마스킹.
+3. **Non-Blocking & ReDoS 방어 로깅**: `wizlit-logback-include.xml`은 Spring Boot 3.4.3 네이티브 `org.springframework.boot.logging.logback.StructuredLogEncoder`(`<format>logstash</format>`, `<charset>UTF-8</charset>`)를 `LayoutWrappingEncoder` 없이 `<encoder>`에 직접 선언하여 `CONSOLE_JSON`과 `ASYNC_CONSOLE`(`AsyncAppender`, `neverBlock=true`, `queueSize=2048`, `includeCallerData=false`)를 제공하며, `ProblemDetailFactory` 내 4KB 메시지 절삭 및 사전 컴파일 정규식으로 JWT/시크릿을 마스킹.
 
 ---
 
@@ -30,18 +30,58 @@
 | `src/main/java/com/wizlit/starter/error/ReactiveGlobalExceptionHandler.java` | WebFlux 전역 `@RestControllerAdvice` 예외 핸들러 |
 | `src/main/java/com/wizlit/starter/error/ServletGlobalExceptionHandler.java` | Servlet MVC 전역 `@RestControllerAdvice` 예외 핸들러 |
 | `src/main/java/com/wizlit/starter/config/WizlitStarterAutoConfiguration.java` | Spring Boot 3 AutoConfiguration 자동 빈 등록 및 Reactor 자동 컨텍스트 전파 활성화 |
-| `src/main/resources/wizlit-logback-include.xml` | Logstash JSON 포맷 + `AsyncAppender(neverBlock=true)` 표준 로깅 include 파일 |
+| `src/main/resources/wizlit-logback-include.xml` | `org.springframework.boot.logging.logback.StructuredLogEncoder`(`logstash`, `UTF-8`, `LayoutWrappingEncoder` 미사용) 직접 `<encoder>` 선언 기반 `CONSOLE_JSON` + `ASYNC_CONSOLE`(`neverBlock=true`, `queueSize=2048`) 표준 로깅 include 파일 |
+| `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | Spring Boot 3 AutoConfiguration 등록 파일 |
+| `src/main/resources/META-INF/services/io.micrometer.context.ThreadLocalAccessor` | Micrometer `ThreadLocalAccessor` SPI 등록 파일 |
+| `src/test/java/com/wizlit/starter/WizlitStarterTest.java` | Starter 테스트 스위트 |
+| `pom.xml`, `mvnw`, `mvnw.cmd` | Spring Boot 3.4.3 · Java 17 Maven 빌드 및 로컬 `~/.m2` 발행 정의/래퍼 |
+| `build.gradle`, `settings.gradle`, `gradlew`, `gradlew.bat` | Gradle Java Library · `maven-publish` 보조 정의/래퍼 (`gradle/wrapper/gradle-wrapper.jar` 미포함) |
 
 ---
 
-## 3. 빌드 및 로컬 Maven(`~/.m2`) 발행
+## 3. 빌드, 로컬 Maven(`~/.m2`) 발행 및 호스트 서비스 로깅 연동
 
-- **Gradle Wrapper (권장 표준 인터페이스)**:
-  ```bash
-  ./gradlew test publishToMavenLocal --console=plain
+### 3.1 빌드 및 로컬 Maven(`~/.m2`) 발행
+- **Maven Wrapper (Windows 표준 실행)**:
+  ```powershell
+  ./mvnw.cmd clean test install
   ```
-- **Maven Wrapper 호환 실행**:
-  ```bash
-  ./mvnw clean test install
-  ```
+  - Unix/macOS 셸 환경: `./mvnw clean test install`
+  - 저장소 내 `pom.xml`/`mvnw`/`mvnw.cmd`와 `build.gradle`/`gradlew`/`gradlew.bat`가 모두 존재하나, 현재 `gradle/wrapper/gradle-wrapper.jar` 미포함 및 `.mvn/wrapper/maven-wrapper.properties`·`target/` 산출물 기준으로 Maven Wrapper 빌드·발행 운용.
 - 발행 아티팩트 좌표: `com.wizlit:wizlit-spring-boot-starter:0.1.0` (`~/.m2/repository/com/wizlit/wizlit-spring-boot-starter/0.1.0/`)
+
+### 3.2 호스트 하이브리드 모드 서비스 `logback-spring.xml` 연동 (`FILE_JSON` ➔ `target/wizlit-json.log`)
+- `wizlit-logback-include.xml`은 콘솔 출력(`CONSOLE_JSON`, `ASYNC_CONSOLE`)만 포함하므로, 호스트 하이브리드 모드(`scripts/start-all.ps1`)에서 Promtail(`job="host-backends"`, `/var/log/wizlit-repos/*/target/wizlit-json.log`) 수집을 위해 각 서비스 `src/main/resources/logback-spring.xml`에 `FILE_JSON`(`target/wizlit-json.log`) + `ASYNC_FILE`(`neverBlock=true`) 이중 출력 추가 필수.
+- **Encoder 선언 주의**: `LayoutWrappingEncoder` 및 존재하지 않는 `org.springframework.boot.logging.structured.StructuredLogEncoder` `<layout>` 래핑을 금지하며, 반드시 `org.springframework.boot.logging.logback.StructuredLogEncoder`를 `<encoder>`에 직접 지정. 또한 `application.properties` 내 기존 `logging.pattern.console` 설정 제거 필수.
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <configuration>
+      <include resource="wizlit-logback-include.xml"/>
+
+      <appender name="FILE_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+          <file>target/wizlit-json.log</file>
+          <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+              <fileNamePattern>target/wizlit-json.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+              <maxFileSize>50MB</maxFileSize>
+              <maxHistory>7</maxHistory>
+              <totalSizeCap>350MB</totalSizeCap>
+          </rollingPolicy>
+          <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+              <format>logstash</format>
+              <charset>UTF-8</charset>
+          </encoder>
+      </appender>
+
+      <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+          <appender-ref ref="FILE_JSON"/>
+          <queueSize>2048</queueSize>
+          <neverBlock>true</neverBlock>
+          <includeCallerData>false</includeCallerData>
+      </appender>
+
+      <root level="INFO">
+          <appender-ref ref="ASYNC_CONSOLE"/>
+          <appender-ref ref="ASYNC_FILE"/>
+      </root>
+  </configuration>
+  ```
