@@ -34,12 +34,13 @@
 | `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | Spring Boot 3 AutoConfiguration 등록 파일 |
 | `src/main/resources/META-INF/services/io.micrometer.context.ThreadLocalAccessor` | Micrometer `ThreadLocalAccessor` SPI 등록 파일 |
 | `src/test/java/com/wizlit/starter/WizlitStarterTest.java` | Starter 테스트 스위트 |
-| `pom.xml`, `mvnw`, `mvnw.cmd` | Spring Boot 3.4.3 · Java 17 Maven 빌드 및 로컬 `~/.m2` 발행 정의/래퍼 |
+| `pom.xml`, `mvnw`, `mvnw.cmd` | Spring Boot 3.4.3 · Java 17 Maven 빌드, 로컬 `~/.m2` 및 GitHub Packages(`distributionManagement`) 발행 정의/래퍼 |
+| `.github/workflows/publish.yml` | Git Tag(`v*`)·`workflow_dispatch` 기반 인라인 버전 주입(`versions:set`), 테스트 및 GitHub Packages 자동 발행 워크플로우 |
 | `build.gradle`, `settings.gradle`, `gradlew`, `gradlew.bat` | Gradle Java Library · `maven-publish` 보조 정의/래퍼 (`gradle/wrapper/gradle-wrapper.jar` 미포함) |
 
 ---
 
-## 3. 빌드, 로컬 Maven(`~/.m2`) 발행 및 호스트 서비스 로깅 연동
+## 3. 빌드, Maven 발행(로컬 `~/.m2` · GitHub Packages) 및 호스트 서비스 로깅 연동
 
 ### 3.1 빌드 및 로컬 Maven(`~/.m2`) 발행
 - **Maven Wrapper (Windows 표준 실행)**:
@@ -48,9 +49,21 @@
   ```
   - Unix/macOS 셸 환경: `./mvnw clean test install`
   - 저장소 내 `pom.xml`/`mvnw`/`mvnw.cmd`와 `build.gradle`/`gradlew`/`gradlew.bat`가 모두 존재하나, 현재 `gradle/wrapper/gradle-wrapper.jar` 미포함 및 `.mvn/wrapper/maven-wrapper.properties`·`target/` 산출물 기준으로 Maven Wrapper 빌드·발행 운용.
-- 발행 아티팩트 좌표: `com.wizlit:wizlit-spring-boot-starter:0.1.0` (`~/.m2/repository/com/wizlit/wizlit-spring-boot-starter/0.1.0/`)
+- 로컬 발행 아티팩트 좌표: `com.wizlit:wizlit-spring-boot-starter:0.1.0` (`~/.m2/repository/com/wizlit/wizlit-spring-boot-starter/0.1.0/`)
 
-### 3.2 호스트 하이브리드 모드 서비스 `logback-spring.xml` 연동 (`FILE_JSON` ➔ `target/wizlit-json.log`)
+### 3.2 GitHub Packages 원격 발행 (Git Tag 기반 `dev` + `main` 2브랜치)
+- **원격 좌표 및 레지스트리**: `com.wizlit:wizlit-spring-boot-starter` (`https://maven.pkg.github.com/Wizlit-Inc/wizlit-spring-boot-starter`, `pom.xml` `<distributionManagement><id>github</id>`)
+- **브랜치 모델**: `dev`(개발/프리릴리즈) + `main`(상용 정식) 2브랜치 유지 (`staging` 브랜치 미사용, [`/references/runbooks/VERSIONING.md`](/references/runbooks/VERSIONING.md) 2.1.1절 준수).
+- **스테이징 프리릴리즈 발행 (`vX.Y.Z-staging.N`)**:
+  ```bash
+  git tag vX.Y.Z-staging.N && git push origin vX.Y.Z-staging.N
+  ```
+  - `dev` 최신 커밋 태그 푸시(또는 Actions `workflow_dispatch` `tag` 입력) 시 `.github/workflows/publish.yml`이 태그 접두어 `v`를 제거해 `./mvnw -B versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false`로 인라인 버전 주입 후 테스트·GitHub Packages 발행(브랜치 역커밋 금지).
+- **상용 정식 릴리즈 발행 (`vX.Y.Z`)**:
+  - `dev ➔ main` 병합(PR Squash Merge 시 `dev`를 `origin/main`으로 `reset --hard` 1:1 리셋 정렬) 후 `main` 최신 커밋에 `git tag vX.Y.Z && git push origin vX.Y.Z` 실행 시 GitHub Packages 정식 발행 및 GitHub Release 자동 생성.
+- **소비자 연동 전제**: GitHub Packages Maven 레지스트리는 공개 패키지 포함 **모든 다운로드에 인증 필수**이므로 소비자 `pom.xml` `<repositories><id>github</id>` 선언과 `~/.m2/settings.xml`(또는 Docker BuildKit 시크릿) 내 `read:packages` 토큰 설정 필요.
+
+### 3.3 호스트 하이브리드 모드 서비스 `logback-spring.xml` 연동 (`FILE_JSON` ➔ `target/wizlit-json.log`)
 - `wizlit-logback-include.xml`은 콘솔 출력(`CONSOLE_JSON`, `ASYNC_CONSOLE`)만 포함하므로, 호스트 하이브리드 모드(`scripts/start-all.ps1`)에서 Promtail(`job="host-backends"`, `/var/log/wizlit-repos/*/target/wizlit-json.log`) 수집을 위해 각 서비스 `src/main/resources/logback-spring.xml`에 `FILE_JSON`(`target/wizlit-json.log`) + `ASYNC_FILE`(`neverBlock=true`) 이중 출력 추가 필수.
 - **Encoder 선언 주의**: `LayoutWrappingEncoder` 및 존재하지 않는 `org.springframework.boot.logging.structured.StructuredLogEncoder` `<layout>` 래핑을 금지하며, 반드시 `org.springframework.boot.logging.logback.StructuredLogEncoder`를 `<encoder>`에 직접 지정. 또한 `application.properties` 내 기존 `logging.pattern.console` 설정 제거 필수.
   ```xml

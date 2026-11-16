@@ -78,4 +78,12 @@
             </plugin>
         </plugins>
     </build>
+
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>Wizlit GitHub Packages</name>
+            <url>https://maven.pkg.github.com/Wizlit-Inc/wizlit-spring-boot-starter</url>
+        </repository>
+    </distributionManagement>
 </project>
