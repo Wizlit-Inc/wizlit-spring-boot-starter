@@ -17,19 +17,19 @@
 
 | 경로 | 핵심 역할 |
 | :--- | :--- |
-| `src/main/java/com/wizlit/starter/constant/WizlitTraceConstants.java` | HTTP/Kafka 헤더 상수(`X-Wizlit-Request-Id`, `X-Trace-Id`, `X-User-Id` 등) 및 MDC/Reactor Context 키 상수 정의 |
+| `src/main/java/com/wizlit/starter/constant/WizlitTraceConstants.java` | HTTP/Kafka 헤더 상수(`X-Wizlit-Request-Id`, `X-Trace-Id`, `X-User-Id` 등) 및 MDC/Reactor Context 키 상수(`traceId`, `errorCode`, `httpStatus`, `rootCauseClass`, `errorLocation` 등) 정의 |
 | `src/main/java/com/wizlit/starter/error/WizlitErrorCode.java` | 각 마이크로서비스 도메인 에러 Enum이 구현할 표준 인터페이스 (`code`, `status`, `title`, `defaultDetail`) |
 | `src/main/java/com/wizlit/starter/error/WizlitBusinessException.java` | `WizlitErrorCode`를 보유하는 비즈니스 런타임 예외 |
 | `src/main/java/com/wizlit/starter/error/ErrorTraceIdGenerator.java` | Crockford Base32 6자리 온디맨드 단축 에러 코드(`ERR-XXXXXX`) 생성기 |
 | `src/main/java/com/wizlit/starter/error/DownstreamProblemException.java` | 백엔드 간(A ➔ B) 호출 실패 시 발원지 서비스·상태코드·원본 상세·`existingTraceId`를 보존하는 래퍼 예외 |
-| `src/main/java/com/wizlit/starter/error/ProblemDetailFactory.java` | Fall-through `traceId` 결정, `BindException`/`BindingResult` 다형성 추출, `DownstreamProblemException` 502 치환, Spring 6 `ErrorResponse` 상태 보존, `com.wizlit.*` 최상단 에러 좌표(`errorLocation`) 추출, 민감정보 마스킹 및 `try-finally` MDC 클렌징 |
+| `src/main/java/com/wizlit/starter/error/ProblemDetailFactory.java` | Fall-through `traceId`·도메인 `errorCode`·`httpStatus`·`rootCauseClass` MDC 바인딩, 5xx `WizlitBusinessException` 스택트레이스 로깅 및 원인 마스킹, `Validator` 래퍼 프레임 스킵(`errorLocation`), `BindException`/`BindingResult`·`DownstreamProblemException`·Spring 6 `ErrorResponse` 처리 및 `try-finally` MDC 클렌징 |
 | `src/main/java/com/wizlit/starter/filter/ReactiveMdcInboundFilter.java` | WebFlux 환경 인바운드 헤더 추출 및 Reactor Context(`wizlit.mdc`) 바인딩 필터 |
 | `src/main/java/com/wizlit/starter/filter/ServletMdcInboundFilter.java` | Servlet MVC 환경 인바운드 헤더 추출 및 SLF4J MDC 바인딩·클렌징 필터 |
 | `src/main/java/com/wizlit/starter/context/MdcThreadLocalAccessor.java` | Micrometer `context-propagation` 기반 Reactor Context ⇄ SLF4J MDC 방어적 복사 동기화 액세서 |
 | `src/main/java/com/wizlit/starter/error/WizlitWebClientFilter.java` | WebClient IPC 호출 시 트레이스 헤더 자동 전파 및 다운스트림 에러/타임아웃 `DownstreamProblemException` 변환 필터 |
 | `src/main/java/com/wizlit/starter/error/ReactiveGlobalExceptionHandler.java` | WebFlux 전역 `@RestControllerAdvice` 예외 핸들러 |
 | `src/main/java/com/wizlit/starter/error/ServletGlobalExceptionHandler.java` | Servlet MVC 전역 `@RestControllerAdvice` 예외 핸들러 |
-| `src/main/java/com/wizlit/starter/config/WizlitStarterAutoConfiguration.java` | Spring Boot 3 AutoConfiguration 자동 빈 등록 및 Reactor 자동 컨텍스트 전파 활성화 |
+| `src/main/java/com/wizlit/starter/config/WizlitStarterAutoConfiguration.java` | Spring Boot 3 AutoConfiguration 자동 빈 등록, `WebClientCustomizer` 기반 `WizlitWebClientFilter` 자동 주입 및 Reactor 자동 컨텍스트 전파 활성화 |
 | `src/main/resources/wizlit-logback-include.xml` | `org.springframework.boot.logging.logback.StructuredLogEncoder`(`logstash`, `UTF-8`, `LayoutWrappingEncoder` 미사용) 직접 `<encoder>` 선언 기반 `CONSOLE_JSON` + `ASYNC_CONSOLE`(`neverBlock=true`, `queueSize=2048`) 표준 로깅 include 파일 |
 | `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | Spring Boot 3 AutoConfiguration 등록 파일 |
 | `src/main/resources/META-INF/services/io.micrometer.context.ThreadLocalAccessor` | Micrometer `ThreadLocalAccessor` SPI 등록 파일 |

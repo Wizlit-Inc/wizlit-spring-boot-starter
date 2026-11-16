@@ -1,6 +1,7 @@
 package com.wizlit.starter.error;
 
 import com.wizlit.starter.constant.WizlitTraceConstants;
+import org.slf4j.MDC;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
@@ -17,20 +18,14 @@ public class WizlitWebClientFilter implements ExchangeFilterFunction {
         return Mono.deferContextual(contextView -> {
             ClientRequest.Builder builder = ClientRequest.from(request);
 
-            // Netty 스레드 전환에 안전하도록 Reactor Context에서 직접 MDC 맵 추출 (requestId, traceId, userId 동시 전파)
-            if (contextView.hasKey(WizlitTraceConstants.REACTOR_CONTEXT_KEY)) {
-                Map<String, String> mdc = contextView.get(WizlitTraceConstants.REACTOR_CONTEXT_KEY);
-                if (mdc != null) {
-                    if (mdc.containsKey(WizlitTraceConstants.MDC_REQUEST_ID)) {
-                        builder.header(WizlitTraceConstants.HEADER_REQUEST_ID, mdc.get(WizlitTraceConstants.MDC_REQUEST_ID));
-                    }
-                    if (mdc.containsKey(WizlitTraceConstants.MDC_TRACE_ID)) {
-                        builder.header(WizlitTraceConstants.HEADER_TRACE_ID, mdc.get(WizlitTraceConstants.MDC_TRACE_ID));
-                    }
-                    if (mdc.containsKey(WizlitTraceConstants.MDC_USER_ID) && !request.headers().containsKey(WizlitTraceConstants.HEADER_USER_ID)) {
-                        builder.header(WizlitTraceConstants.HEADER_USER_ID, mdc.get(WizlitTraceConstants.MDC_USER_ID));
-                    }
-                }
+            // Netty 스레드 전환에 안전하도록 Reactor Context 우선 조회 후 미존재 시 ThreadLocal MDC 폴백 추출
+            Map<String, String> mdc = contextView.hasKey(WizlitTraceConstants.REACTOR_CONTEXT_KEY)
+                    ? contextView.get(WizlitTraceConstants.REACTOR_CONTEXT_KEY)
+                    : MDC.getCopyOfContextMap();
+            if (mdc != null) {
+                propagateHeader(builder, request, WizlitTraceConstants.HEADER_REQUEST_ID, mdc.get(WizlitTraceConstants.MDC_REQUEST_ID), true);
+                propagateHeader(builder, request, WizlitTraceConstants.HEADER_TRACE_ID, mdc.get(WizlitTraceConstants.MDC_TRACE_ID), true);
+                propagateHeader(builder, request, WizlitTraceConstants.HEADER_USER_ID, mdc.get(WizlitTraceConstants.MDC_USER_ID), false);
             }
 
             String targetHost = request.url().getHost() != null ? request.url().getHost() : "downstream-service";
@@ -57,5 +52,17 @@ public class WizlitWebClientFilter implements ExchangeFilterFunction {
                     return Mono.just(response);
                 });
         });
+    }
+
+    private void propagateHeader(ClientRequest.Builder builder, ClientRequest request,
+                                 String headerName, String value, boolean overwrite) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (overwrite) {
+            builder.headers(headers -> headers.set(headerName, value));
+        } else if (!request.headers().containsKey(headerName)) {
+            builder.header(headerName, value);
+        }
     }
 }

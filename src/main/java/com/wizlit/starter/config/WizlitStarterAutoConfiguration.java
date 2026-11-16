@@ -12,13 +12,16 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.reactive.function.client.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import reactor.core.publisher.Hooks;
@@ -62,13 +65,24 @@ public class WizlitStarterAutoConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(ExchangeFilterFunction.class)
+    @ConditionalOnClass({ExchangeFilterFunction.class, WebClient.Builder.class, WebClientCustomizer.class})
     public static class WebClientTraceConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
         public WizlitWebClientFilter wizlitWebClientFilter() {
             return new WizlitWebClientFilter();
+        }
+
+        @Bean
+        @ConditionalOnBean(WizlitWebClientFilter.class)
+        @ConditionalOnMissingBean(name = "wizlitWebClientCustomizer")
+        public WebClientCustomizer wizlitWebClientCustomizer(WizlitWebClientFilter wizlitWebClientFilter) {
+            return builder -> builder.filters(filters -> {
+                if (filters.stream().noneMatch(f -> f instanceof WizlitWebClientFilter)) {
+                    filters.add(0, wizlitWebClientFilter);
+                }
+            });
         }
     }
 

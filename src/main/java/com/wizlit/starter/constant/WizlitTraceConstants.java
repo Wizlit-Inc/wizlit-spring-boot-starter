@@ -19,6 +19,7 @@ public final class WizlitTraceConstants {
     public static final String MDC_CONTRACT_ID = "contractId";
     public static final String MDC_REQUEST_URI = "requestUri";
     public static final String MDC_ERROR_CODE = "errorCode";
+    public static final String MDC_HTTP_STATUS = "httpStatus";
     public static final String MDC_ROOT_CAUSE = "rootCauseClass";
     public static final String MDC_ERROR_LOCATION = "errorLocation";
 }
