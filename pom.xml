@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.wizlit</groupId>
+    <groupId>com.github.Wizlit-Inc</groupId>
     <artifactId>wizlit-spring-boot-starter</artifactId>
     <version>0.1.0</version>
     <packaging>jar</packaging>
@@ -78,12 +78,4 @@
             </plugin>
         </plugins>
     </build>
-
-    <distributionManagement>
-        <repository>
-            <id>github</id>
-            <name>Wizlit GitHub Packages</name>
-            <url>https://maven.pkg.github.com/Wizlit-Inc/wizlit-spring-boot-starter</url>
-        </repository>
-    </distributionManagement>
 </project>

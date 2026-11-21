@@ -1,4 +1,4 @@
-name: Publish Package
+name: Verify & Release Tag
 
 on:
   push:
@@ -7,16 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag name to publish (e.g., v0.1.0-staging.0 or v0.1.0)'
+        description: 'Tag name to verify/release (e.g., v0.1.0-staging.0 or v0.1.0)'
         required: false
         type: string
 
 permissions:
   contents: write
-  packages: write
 
 jobs:
-  publish:
+  verify-and-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -32,9 +31,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
-          server-id: 'github'
-          server-username-env-var: 'GITHUB_ACTOR'
-          server-password-env-var: 'GITHUB_TOKEN'
 
       - name: Extract version from Git Tag & inject inline
         id: versioning
@@ -65,11 +61,6 @@ jobs:
 
       - name: Run tests
         run: ./mvnw -B test
-
-      - name: Publish to GitHub Packages
-        run: ./mvnw -B deploy -DskipTests
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create GitHub Release (Official latest only)
         if: steps.versioning.outputs.IS_STABLE == 'true'
