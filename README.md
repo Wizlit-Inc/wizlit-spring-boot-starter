@@ -22,7 +22,7 @@
 | `src/main/java/com/wizlit/starter/error/WizlitBusinessException.java` | `WizlitErrorCode`를 보유하는 비즈니스 런타임 예외 |
 | `src/main/java/com/wizlit/starter/error/ErrorTraceIdGenerator.java` | Crockford Base32 6자리 온디맨드 단축 에러 코드(`ERR-XXXXXX`) 생성기 |
 | `src/main/java/com/wizlit/starter/error/DownstreamProblemException.java` | 백엔드 간(A ➔ B) 호출 실패 시 발원지 서비스·상태코드·원본 상세·`existingTraceId`를 보존하는 래퍼 예외 |
-| `src/main/java/com/wizlit/starter/error/ProblemDetailFactory.java` | Fall-through `traceId`·도메인 `errorCode`·`httpStatus`·`rootCauseClass` MDC 바인딩, 5xx `WizlitBusinessException` 스택트레이스 로깅 및 원인 마스킹, `Validator` 래퍼 프레임 스킵(`errorLocation`), `BindException`/`BindingResult`·`DownstreamProblemException`·Spring 6 `ErrorResponse` 처리 및 `try-finally` MDC 클렌징 |
+| `src/main/java/com/wizlit/starter/error/ProblemDetailFactory.java` | Fall-through `traceId`·도메인 `errorCode`·`httpStatus`·`rootCauseClass` MDC 바인딩, 5xx `WizlitBusinessException` 스택트레이스 로깅 및 원인 마스킹, `Validator` 래퍼 프레임 스킵(`errorLocation`), `BindException`/`BindingResult`·`HttpMessageNotReadableException`/`DecodingException`/`TypeMismatchException`(400 매핑, `ConversionNotSupportedException` 500 유지)·`DownstreamProblemException`·Spring 6 `ErrorResponse` 처리 및 `try-finally` MDC 클렌징 |
 | `src/main/java/com/wizlit/starter/filter/ReactiveMdcInboundFilter.java` | WebFlux 환경 인바운드 헤더 추출 및 Reactor Context(`wizlit.mdc`) 바인딩 필터 |
 | `src/main/java/com/wizlit/starter/filter/ServletMdcInboundFilter.java` | Servlet MVC 환경 인바운드 헤더 추출 및 SLF4J MDC 바인딩·클렌징 필터 |
 | `src/main/java/com/wizlit/starter/context/MdcThreadLocalAccessor.java` | Micrometer `context-propagation` 기반 Reactor Context ⇄ SLF4J MDC 방어적 복사 동기화 액세서 |
@@ -33,7 +33,8 @@
 | `src/main/resources/wizlit-logback-include.xml` | `org.springframework.boot.logging.logback.StructuredLogEncoder`(`logstash`, `UTF-8`, `LayoutWrappingEncoder` 미사용) 직접 `<encoder>` 선언 기반 `CONSOLE_JSON` + `ASYNC_CONSOLE`(`neverBlock=true`, `queueSize=2048`) 표준 로깅 include 파일 |
 | `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | Spring Boot 3 AutoConfiguration 등록 파일 |
 | `src/main/resources/META-INF/services/io.micrometer.context.ThreadLocalAccessor` | Micrometer `ThreadLocalAccessor` SPI 등록 파일 |
-| `src/test/java/com/wizlit/starter/WizlitStarterTest.java` | Starter 테스트 스위트 |
+| `src/test/java/com/wizlit/starter/WizlitStarterTest.java` | Starter 핵심 AutoConfiguration·MDC·WebClient·예외 처리 테스트 스위트 |
+| `src/test/java/com/wizlit/starter/ProblemDetailClientInputTest.java` | Spring 6 400 클라이언트 입력 예외(`HttpMessageNotReadableException`, `TypeMismatchException`, `DecodingException`, `ServerWebInputException`) 및 WebFlux/Servlet 클래스로더 격리 단위 테스트 |
 | `pom.xml`, `mvnw`, `mvnw.cmd` | Spring Boot 3.4.3 · Java 17 Maven 빌드 및 로컬 `~/.m2`·JitPack(`com.github.Wizlit-Inc`) 발행 정의/래퍼 |
 | `jitpack.yml` | JitPack OpenJDK 17 및 `./mvnw -B clean install -DskipTests` 강제 지정 설정 (`build.gradle` 우선순위 오버라이드) |
 | `.github/workflows/publish.yml` | Git Tag(`v*`)·`workflow_dispatch` 기반 인라인 버전 검증(`versions:set`), 테스트 및 정식 릴리즈 자동 생성 워크플로우 |

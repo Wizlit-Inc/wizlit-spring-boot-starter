@@ -4,11 +4,15 @@ import com.wizlit.starter.constant.WizlitTraceConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.ConversionNotSupportedException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.core.codec.DecodingException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.ErrorResponse;
@@ -73,6 +77,20 @@ public class ProblemDetailFactory {
             } else if (safeEx instanceof BindingResult br) {
                 // WebFlux WebExchangeBindException (implements BindingResult, 엔진 의존성 격리)
                 problem = buildValidationProblem(br, errorLocation);
+            } else if (safeEx instanceof HttpMessageNotReadableException || safeEx instanceof DecodingException) {
+                // Spring 6 MVC HttpMessageNotReadableException 및 WebFlux/Core DecodingException (ErrorResponse 미구현 400 방어)
+                problem = buildClientInputProblem(
+                        safeEx, "INVALID_INPUT", "Invalid Request Body",
+                        "요청 본문 형식이 올바르지 않습니다.", "urn:wizlit:error:invalid-input", null, errorLocation);
+            } else if (safeEx instanceof TypeMismatchException tme && !(safeEx instanceof ConversionNotSupportedException)) {
+                // Spring 6 TypeMismatchException 및 MethodArgumentTypeMismatchException (ConversionNotSupportedException 500 유지)
+                String propertyName = tme.getPropertyName();
+                List<Map<String, String>> invalidParams = (propertyName != null && !propertyName.isBlank())
+                        ? List.of(Map.of("field", propertyName, "reason", "파라미터 형식이 올바르지 않습니다."))
+                        : null;
+                problem = buildClientInputProblem(
+                        tme, "INVALID_PARAMETERS", "Invalid Parameter",
+                        "요청 파라미터 형식이 올바르지 않습니다.", "urn:wizlit:error:invalid-params", invalidParams, errorLocation);
             } else if (safeEx instanceof DownstreamProblemException dpe) {
                 problem = buildDownstreamProblem(dpe, errorLocation);
             } else if (safeEx instanceof ErrorResponse springErr) {
@@ -147,6 +165,33 @@ public class ProblemDetailFactory {
         return problem;
     }
 
+    private ProblemDetail buildClientInputProblem(
+            Throwable ex,
+            String errorCode,
+            String title,
+            String detail,
+            String typeUrn,
+            List<Map<String, String>> invalidParams,
+            String errorLocation) {
+        MDC.put(WizlitTraceConstants.MDC_ERROR_CODE, errorCode);
+        MDC.put(WizlitTraceConstants.MDC_HTTP_STATUS, String.valueOf(HttpStatus.BAD_REQUEST.value()));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        problem.setTitle(title);
+        problem.setType(URI.create(typeUrn));
+        problem.setProperty("code", errorCode);
+        if (invalidParams != null && !invalidParams.isEmpty()) {
+            problem.setProperty("invalidParams", invalidParams);
+        }
+        if (errorLocation != null) {
+            log.warn("[CLIENT_INPUT_ERROR] code={}, exception={}, location={}, detail={}",
+                    errorCode, ex.getClass().getSimpleName(), errorLocation, sanitize(ex.getMessage()));
+        } else {
+            log.warn("[CLIENT_INPUT_ERROR] code={}, exception={}, detail={}",
+                    errorCode, ex.getClass().getSimpleName(), sanitize(ex.getMessage()));
+        }
+        return problem;
+    }
+
     private ProblemDetail buildDownstreamProblem(DownstreamProblemException dpe, String errorLocation) {
         // 연쇄 호출 이원화: 클라이언트에는 502 반환, Loki에는 발원지 원본 전량 기록
         MDC.put(WizlitTraceConstants.MDC_ERROR_CODE, "DOWNSTREAM_FAILURE");
@@ -163,7 +208,7 @@ public class ProblemDetailFactory {
     }
 
     private ProblemDetail buildSpringErrorResponseProblem(Throwable ex, ErrorResponse springErr, String errorLocation) {
-        // Spring 6 표준 웹 예외(404 NoResourceFound, 405 MethodNotAllowed, 400 HttpMessageNotReadable 등) 500 둔갑 방어
+        // Spring 6 표준 ErrorResponse 웹 예외(404 NoResourceFound, 405 MethodNotAllowed, 400 ServerWebInputException 등) 500 둔갑 방어
         HttpStatusCode status = springErr.getStatusCode();
         String errorCode = "HTTP_" + status.value();
         MDC.put(WizlitTraceConstants.MDC_ERROR_CODE, errorCode);
